@@ -3,6 +3,7 @@ import threading
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from zoneinfo import ZoneInfo
+
 import telebot
 from telebot.types import (
     InlineKeyboardButton,
@@ -104,7 +105,15 @@ AFTER_SCHOOL = {
     "Sunday": ("11:00 - 12:00", "📐 Algebra"),
 }
 
-DAYS_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+DAYS_NAMES = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+]
 
 
 def parse_range_minutes(time_str: str):
@@ -237,4 +246,76 @@ def handle_day_callback(call):
     )
 
 
-@bot.message_handler(func=lambda m: True
+@bot.message_handler(func=lambda m: True)
+def handle_text(message):
+    user_id = message.from_user.id
+
+    if user_id in AWAITING_PASSWORD:
+        if message.text == ACCESS_PASSWORD:
+            AWAITING_PASSWORD.remove(user_id)
+            AUTHENTICATED_USERS.add(user_id)
+            bot.reply_to(message, "Access granted! Hello!")
+            bot.send_message(
+                message.chat.id,
+                "Who are you?",
+                reply_markup=build_profile_keyboard(),
+            )
+        else:
+            bot.reply_to(message, "Incorrect password. Access denied.")
+        return
+
+    if user_id not in AUTHENTICATED_USERS:
+        return
+
+    text = (message.text or "").strip()
+    lower = text.lower()
+
+    if lower in {
+        "what's now?",
+        "whats now?",
+        "what is now?",
+        "что сейчас",
+        "что сейчас?",
+    }:
+        bot.reply_to(message, get_current_item(), reply_markup=build_main_keyboard())
+        return
+
+    if lower in {"today", "сегодня"}:
+        now = datetime.now(LOCAL_TZ)
+        bot.reply_to(
+            message,
+            get_day_schedule(now.strftime("%A")),
+            parse_mode="Markdown",
+            reply_markup=build_main_keyboard(),
+        )
+        return
+
+    if lower in {"tomorrow", "завтра"}:
+        target = datetime.now(LOCAL_TZ) + timedelta(days=1)
+        bot.reply_to(
+            message,
+            get_day_schedule(target.strftime("%A")),
+            parse_mode="Markdown",
+            reply_markup=build_main_keyboard(),
+        )
+        return
+
+    if lower in {"weekly schedule", "расписание на неделю"}:
+        bot.reply_to(
+            message,
+            get_week_summary(),
+            parse_mode="Markdown",
+            reply_markup=build_week_keyboard(),
+        )
+        return
+
+    USER_PROFILES[user_id] = text
+    bot.reply_to(
+        message,
+        f"Profile set to {text}.",
+        reply_markup=build_main_keyboard(),
+    )
+
+
+if __name__ == "__main__":
+    bot.infinity_polling(skip_pending=True)
