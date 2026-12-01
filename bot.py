@@ -1,5 +1,6 @@
 import os
 import threading
+import time
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from zoneinfo import ZoneInfo
@@ -311,3 +312,22 @@ def handle_text(message):
             parse_mode="Markdown",
             reply_markup=build_week_keyboard(),
         )
+        return
+
+    USER_PROFILES[user_id] = text
+    bot.reply_to(
+        message,
+        f"Profile set to {text}.",
+        reply_markup=build_main_keyboard(),
+    )
+
+
+if __name__ == "__main__":
+    while True:
+        try:
+            bot.infinity_polling(
+                skip_pending=True, timeout=20, long_polling_timeout=20
+            )
+        except Exception as exc:
+            print(f"Polling error: {exc}", flush=True)
+            time.sleep(5)
