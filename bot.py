@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import telebot
 
 
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "9127207259:AAG8jRKJ3QApuaWlEt6u-qHQmairA6wbwHQ")
+BOT_TOKEN = ("9127207259:AAG8jRKJ3QApuaWlEt6u-qHQmairA6wbwHQ")
 PORT = int(os.environ.get("PORT", 10000))
 
 bot = telebot.TeleBot(BOT_TOKEN)
