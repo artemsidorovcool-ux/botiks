@@ -32,6 +32,7 @@ threading.Thread(target=run_web, daemon=True).start()
 BOT_TOKEN = "9127207259:AAG8jRKJ3QApuaWlEt6u-qHQmairA6wbwHQ"
 LOCAL_TZ = ZoneInfo("Europe/Moscow")
 ACCESS_PASSWORD = "530305"
+LOOKAHEAD_MINUTES = 15
 
 bot = telebot.TeleBot(BOT_TOKEN)
 
@@ -125,17 +126,33 @@ def get_current_item() -> str:
     day_name = now.strftime("%A")
     cur_min = now.hour * 60 + now.minute
 
-    lessons = SCHOOL_SCHEDULE.get(day_name, [])
-    for _, time_range, subject in lessons:
+    items = []
+    for _, time_range, subject in SCHOOL_SCHEDULE.get(day_name, []):
         bounds = parse_range_minutes(time_range)
-        if bounds and bounds[0] <= cur_min < bounds[1]:
-            return f"{subject} ({time_range})"
+        if bounds:
+            items.append((bounds[0], bounds[1], time_range, subject))
 
     after_interval, after_activity = AFTER_SCHOOL.get(day_name, ("—", "—"))
-    bounds = parse_range_minutes(after_interval)
-    if bounds and after_activity not in ("", "—"):
-        if bounds[0] <= cur_min < bounds[1]:
-            return f"{after_activity} ({after_interval})"
+    after_bounds = parse_range_minutes(after_interval)
+    if after_bounds and after_activity not in ("", "—"):
+        items.append((after_bounds[0], after_bounds[1], after_interval, after_activity))
+
+    items.sort(key=lambda x: x[0])
+
+    for start_min, end_min, time_range, subject in items:
+        if start_min <= cur_min < end_min:
+            mins_left = end_min - cur_min
+            return f"Now: {subject} ({time_range}) — {mins_left} min left."
+
+    for start_min, _, time_range, subject in items:
+        diff = start_min - cur_min
+        if 0 < diff <= LOOKAHEAD_MINUTES:
+            return f"Starting in {diff} min: {subject} ({time_range})."
+
+    for start_min, _, time_range, subject in items:
+        if start_min > cur_min:
+            diff = start_min - cur_min
+            return f"Nothing right now. Next in {diff} min: {subject} ({time_range})."
 
     return "Nothing left for today. 🏁"
 
@@ -220,70 +237,4 @@ def handle_day_callback(call):
     )
 
 
-@bot.message_handler(func=lambda m: True)
-def handle_text(message):
-    user_id = message.from_user.id
-
-    if user_id in AWAITING_PASSWORD:
-        if message.text == ACCESS_PASSWORD:
-            AWAITING_PASSWORD.remove(user_id)
-            AUTHENTICATED_USERS.add(user_id)
-            bot.reply_to(message, "Access granted! Hello!")
-            bot.send_message(
-                message.chat.id,
-                "Who are you?",
-                reply_markup=build_profile_keyboard(),
-            )
-        else:
-            bot.reply_to(message, "Incorrect password. Access denied.")
-        return
-
-    if user_id not in AUTHENTICATED_USERS:
-        return
-
-    text = (message.text or "").strip()
-    lower = text.lower()
-
-    if lower in {"what's now?", "whats now?", "what is now?", "что сейчас", "что сейчас?"}:
-        bot.reply_to(message, get_current_item(), reply_markup=build_main_keyboard())
-        return
-
-    if lower in {"today", "сегодня"}:
-        now = datetime.now(LOCAL_TZ)
-        bot.reply_to(
-            message,
-            get_day_schedule(now.strftime("%A")),
-            parse_mode="Markdown",
-            reply_markup=build_main_keyboard(),
-        )
-        return
-
-    if lower in {"tomorrow", "завтра"}:
-        target = datetime.now(LOCAL_TZ) + timedelta(days=1)
-        bot.reply_to(
-            message,
-            get_day_schedule(target.strftime("%A")),
-            parse_mode="Markdown",
-            reply_markup=build_main_keyboard(),
-        )
-        return
-
-    if lower in {"weekly schedule", "расписание на неделю"}:
-        bot.reply_to(
-            message,
-            get_week_summary(),
-            parse_mode="Markdown",
-            reply_markup=build_week_keyboard(),
-        )
-        return
-
-    USER_PROFILES[user_id] = text
-    bot.reply_to(
-        message,
-        f"Profile set to {text}.",
-        reply_markup=build_main_keyboard(),
-    )
-
-
-if __name__ == "__main__":
-    bot.infinity_polling(skip_pending=True)
+@bot.message_handler(func=lambda m: True
