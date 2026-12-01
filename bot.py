@@ -1,4 +1,7 @@
+import os
+import threading
 from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from zoneinfo import ZoneInfo
 import telebot
 from telebot.types import (
@@ -7,6 +10,24 @@ from telebot.types import (
     KeyboardButton,
     ReplyKeyboardMarkup,
 )
+
+
+class PingHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"OK")
+
+    def log_message(self, format, *args):
+        pass
+
+
+def run_web():
+    port = int(os.environ.get("PORT", 10000))
+    HTTPServer(("0.0.0.0", port), PingHandler).serve_forever()
+
+
+threading.Thread(target=run_web, daemon=True).start()
 
 BOT_TOKEN = "9127207259:AAG8jRKJ3QApuaWlEt6u-qHQmairA6wbwHQ"
 LOCAL_TZ = ZoneInfo("Europe/Moscow")
